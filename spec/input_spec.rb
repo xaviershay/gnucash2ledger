@@ -39,6 +39,14 @@ describe G2L::Input do
     end
   end
 
+  it 'prints small amounts as plain decimals' do
+    input = File.open("spec/fixtures/small_amount.xml").read
+    output = G2L::Input.new(input).to_ledger
+    output.should include("$0.000001")
+    output.should include("$-0.000001")
+    output.should_not =~ /e-/
+  end
+
   def with_entry(output, opts)
     entries = parse_entries(output)
     entry = entries.detect {|x|

@@ -1,5 +1,7 @@
 require 'nokogiri'
 require 'date'
+require 'bigdecimal'
+require 'active_support'
 require 'active_support/core_ext'
 
 module G2L
@@ -52,7 +54,7 @@ module G2L
           value = if split[:action]
             "%i %s" % [split[:quantity].to_i, account[:commodity]]
           else
-            '$' + split[:quantity].to_s
+            '$' + format_amount(split[:quantity])
           end
           "  %-44s%s" % [account[:name], value]
         }).join("\n")
@@ -60,6 +62,12 @@ module G2L
     end
 
     private
+
+    # Plain decimal notation: Float#to_s switches to scientific notation for
+    # small values (1.0e-06), which ledger can't read.
+    def format_amount(amount)
+      BigDecimal(amount.to_s).to_s('F')
+    end
 
     # Shelved
     def to_xml

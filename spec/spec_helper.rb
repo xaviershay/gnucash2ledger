@@ -1,7 +1,12 @@
-require 'spec'
+require 'rspec'
+require 'active_support'
 require File.dirname(__FILE__) + '/../lib/input'
 
-Spec::Matchers.define :have_transaction do |desc, amount|
+RSpec.configure do |config|
+  config.expect_with(:rspec) {|c| c.syntax = [:should, :expect] }
+end
+
+RSpec::Matchers.define :have_transaction do |desc, amount|
   match do |actual|
     parse_transactions(actual).detect {|tx|
       tx[1] = tx[1][1..-1].to_f if tx[1].starts_with?('$')
@@ -9,7 +14,7 @@ Spec::Matchers.define :have_transaction do |desc, amount|
     }
   end
 
-  failure_message_for_should do |actual|
+  failure_message do |actual|
     "\nTransaction matching (#{desc}, #{amount}) not found in:\n" + actual + "\n"
   end
 
