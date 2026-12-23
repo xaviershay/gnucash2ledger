@@ -47,6 +47,37 @@ describe G2L::Input do
     output.should_not =~ /e-/
   end
 
+  it 'prints a total cost when a split commodity differs from the transaction currency' do
+    input = File.open("spec/fixtures/multi_currency.xml").read
+    output = G2L::Input.new(input).to_ledger
+    output.should =~ /^  Assets:Bank\s+53\.0 NZD$/
+    output.should =~ /^  Assets:Bitcoin\s+0\.0 XTS @@ 53\.0 NZD$/
+  end
+
+  it 'prints the absolute total cost for a non-zero quantity' do
+    input = File.open("spec/fixtures/multi_currency.xml").read
+    output = G2L::Input.new(input).to_ledger
+    output.should =~ /^  Assets:Bitcoin\s+-1\.0 XTS @@ 53\.0 NZD$/
+  end
+
+  it 'prints the real commodity rather than a hardcoded dollar sign' do
+    input = File.open("spec/fixtures/small_amount.xml").read
+    G2L::Input.new(input.gsub('AUD', 'GBP')).to_ledger.should include("\u00a30.000001")
+    G2L::Input.new(input.gsub('AUD', 'EUR')).to_ledger.should include("\u20ac0.000001")
+    G2L::Input.new(input.gsub('AUD', 'USD')).to_ledger.should include("$0.000001")
+    G2L::Input.new(input.gsub('AUD', 'NZD')).to_ledger.should include("0.000001 NZD")
+  end
+
+  it 'widens the account column for long account names' do
+    input = File.open("spec/fixtures/long_account_name.xml").read
+    lines = G2L::Input.new(input).to_ledger.lines.map(&:chomp)[1..-1]
+    lines.size.should == 2
+    lines.each {|l| l.should =~ /\S  +\S/ }
+    columns = lines.map {|l| l.index(/(?<=\s)(-?\d)/) }
+    columns.uniq.size.should == 1
+    columns.first.should > 44
+  end
+
   def with_entry(output, opts)
     entries = parse_entries(output)
     entry = entries.detect {|x|

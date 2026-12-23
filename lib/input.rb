@@ -8,6 +8,17 @@ module G2L
   class Input
     attr_accessor :input
 
+    # Commodities printed as a prefix symbol; anything else is printed as a
+    # suffix commodity code (e.g. "53.0 NZD"). AUD stays "$" as it always has.
+    CURRENCY_SYMBOLS = {
+      "USD" => "$",
+      "AUD" => "$",
+      "GBP" => "£",
+      "EUR" => "€"
+    }
+
+    DEFAULT_COLUMN_WIDTH = 44
+
     def initialize(input)
       self.input = input
     end
@@ -28,10 +39,17 @@ module G2L
 
       accounts = resolve_accounts(accounts)
 
+      # Wide enough for the longest account name plus two spaces of padding.
+      column_width = [
+        accounts.values.map {|a| a[:name].length }.max.to_i + 2,
+        DEFAULT_COLUMN_WIDTH
+      ].max
+
       transactions = doc.xpath('//gnc:transaction').map do |transaction|
         {
           :date        => Date.parse(transaction.xpath("trn:date-posted/ts:date")[0].text),
           :description => transaction.xpath("trn:description")[0].text,
+          :currency    => transaction.xpath("trn:currency/cmdty:id")[0].try(:text),
           :splits => transaction.xpath("trn:splits/trn:split").map {|split| {
             :account    => split.xpath("split:account")[0].text,
             :action     => split.xpath("split:action")[0].try(:text),
@@ -53,15 +71,38 @@ module G2L
 
           value = if split[:action]
             "%i %s" % [split[:quantity].to_i, account[:commodity]]
+          elsif foreign_commodity?(account[:commodity], tx[:currency])
+            # GnuCash's value is in the transaction currency, quantity in the
+            # account's commodity. Ledger needs the total cost to balance;
+            # @@ takes an absolute amount, its sign follows the quantity's.
+            "%s @@ %s" % [
+              format_money(split[:quantity], account[:commodity]),
+              format_money(split[:value].abs, tx[:currency])
+            ]
           else
-            '$' + format_amount(split[:quantity])
+            format_money(split[:quantity], account[:commodity])
           end
-          "  %-44s%s" % [account[:name], value]
+          "  %-#{column_width}s%s" % [account[:name], value]
         }).join("\n")
       end.join("\n\n")
     end
 
     private
+
+    def foreign_commodity?(commodity, currency)
+      commodity && currency && commodity != currency
+    end
+
+    def format_money(amount, commodity)
+      symbol = CURRENCY_SYMBOLS[commodity]
+      if symbol
+        symbol + format_amount(amount)
+      elsif commodity
+        "%s %s" % [format_amount(amount), commodity]
+      else
+        '$' + format_amount(amount)
+      end
+    end
 
     # Plain decimal notation: Float#to_s switches to scientific notation for
     # small values (1.0e-06), which ledger can't read.
